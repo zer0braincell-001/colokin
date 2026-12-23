@@ -1,0 +1,44 @@
+// Uji inti: bahasa, listrik, dan semua pelajaran. Jalankan: node uji/inti.js
+for (const f of ['bahasa', 'rangkaian', 'pelajaran']) require('../' + f + '.js');
+const {kompilasi,Mesin}=Bahasa,{Rangkaian}=Rkt,{L,statBaru,catat,catatSeri,pasang}=Materi;
+let gagal=0;const ok=(n,c,x='')=>{if(!c){gagal++;console.log('GAGAL',n,x)}else if(process.env.V)console.log('ok',n,x)};
+const jalan=(src,ms=50)=>{let o='',S=new Rangkaian();S.cetak=s=>o+=s;const m=new Mesin(kompilasi(src),S);while(m.us<ms*1000)m.langkah(16000);return o};
+const e=(x,pre='')=>jalan(`${pre} void setup(){Serial.begin(115200);Serial.print(${x});} void loop(){}`);
+for(const[x,y]of[['200*200','-25536'],['200L*200','40000'],['7/2','3'],['-7/2','-3'],['7/2.0','3.50'],['1/3.0','0.33'],['(byte)300','44'],['\'A\'','A'],['\'A\'+1','66'],['32767+1','-32768'],['1<<4','16'],['5>3&&2>3','0'],['map(512,0,1023,0,255)','127'],['constrain(300,0,255)','255'],['255,HEX','FF'],['5,BIN','101'],['3.14159,4','3.1416'],['60*60*24','20864'],['-1 < 1u','0'],['10%3','1'],['true?1:2','1'],['String("a")+5','a5'],['sq(9)','81'],['~0','-1'],['0x1F','31']])ok(x,e(x)===y,e(x)+' vs '+y);
+ok('arr',jalan(`int a[]={1,2,3};void setup(){Serial.begin(9600);int s=0;for(int i=0;i<sizeof(a)/sizeof(a[0]);i++)s+=a[i];Serial.println(s);}void loop(){}`)==='6\n');
+ok('fn',jalan(`int f(int n){if(n<2)return 1;return n*f(n-1);}void setup(){Serial.begin(9600);Serial.println(f(5)+1);}void loop(){}`)==='121\n');
+ok('switch',jalan(`void setup(){Serial.begin(9600);for(int i=0;i<4;i++){switch(i){case 0:Serial.print('a');break;case 1:Serial.print('b');case 2:Serial.print('c');break;default:Serial.print('z');}}}void loop(){}`)==='abccz');
+ok('static+millis',jalan(`unsigned long t=0;void setup(){Serial.begin(9600);}void loop(){static int n=0;if(millis()-t>=10){t=millis();n++;Serial.print(n);}}`,45)==='1234');
+ok('while impure',jalan(`int x(){delay(1);return millis();}void setup(){Serial.begin(9600);while(x()<5);Serial.print(millis());}void loop(){}`)==='5');
+for(const[s,b,p]of[['void setup(){\n int a=1\n}\nvoid loop(){}',2,'titik koma'],['void setup(){digitalwrite(1,HIGH);}void loop(){}',1,'digitalWrite'],['void setup(){}\nvoid loop(){x=1;}',2,'belum dibuat'],['void setup(){}',1,'loop'],['#include <DHT.h>\n',1,'DHT'],['void setup(){delay();}void loop(){}',1,'butuh'],['void setup(){\nif(1){\n}\nvoid loop(){}',null,''],['const int a=1;void setup(){constructor=2;}void loop(){}',1,'belum dibuat']]){try{kompilasi(s);ok('harus gagal '+s,false)}catch(x){ok('err '+x.message,x instanceof Bahasa.Galat&&(b==null||x.baris===b)&&x.message.includes(p),x.message+' @'+x.baris+(x instanceof Bahasa.Galat?'':x.stack))}}
+// listrik
+{const S=new Rangkaian();pasang(S,L[1].langkah.flatMap(l=>l.pasang||[]));const i=S.uji({8:1}).led[S.parts.find(p=>p.t==='led').id];ok('LED merah 220',Math.abs(i-(5-1.7)/(220+25+15)*1000)<.1,i.toFixed(2));console.log('arus LED merah 220 ohm:',i.toFixed(1),'mA')}
+{const S=new Rangkaian();S.kabel('5V','T+1');S.kabel('T+3','T-3');S.kabel('GND3','T-1');ok('short',S.periksa().some(x=>/Korsleting/.test(x.k)))}
+{const S=new Rangkaian();S.tambah('led',['g10','g11']);S.kabel('D8','j10');S.kabel('GND3','j11');S.pin[8].mode=1;S.pin[8].v=1;const p=S.periksa(S.hasil());console.log(p.map(x=>x.k+': '+x.s));ok('tanpa R',p.some(x=>/40 mA/.test(x.k)))}
+{const S=new Rangkaian();ok('apung',S.uji().apung('A0'));}
+// part baru
+{const S=new Rangkaian(),a=S.tambah('din'),b=S.tambah('bat',null,{jenis:'4 x AA'});S.kabel(a.id+'.A',b.id+'.P');S.kabel(a.id+'.B',b.id+'.N');for(let t=0;t<120;t++)S.waktu(t*16667,16667);console.log('dinamo 6V bebas:',S.rpm[a.id].toFixed(0),'rpm',(S.hasil().motor[a.id]*1000).toFixed(0),'mA');ok('dinamo',Math.abs(S.rpm[a.id]-11500)<400);a.v.beban=1;for(let t=0;t<120;t++)S.waktu(t*16667,16667);console.log('macet:',S.rpm[a.id].toFixed(0),'rpm',(S.hasil().motor[a.id]*1000).toFixed(0),'mA')}
+{const S=new Rangkaian(),a=S.tambah('ttm'),b=S.tambah('bat',null,{jenis:'4 x AA'});S.kabel(a.id+'.A',b.id+'.P');S.kabel(a.id+'.B',b.id+'.N');for(let t=0;t<120;t++)S.waktu(t*16667,16667);console.log('TT 6V bebas:',S.rpm[a.id].toFixed(0),'rpm',(S.hasil().motor[a.id]*1000).toFixed(0),'mA');ok('tt',Math.abs(S.rpm[a.id]-250)<12)}
+{const S=new Rangkaian(),a=S.tambah('din');S.kabel('D9',a.id+'.A');S.kabel('GND2',a.id+'.B');S.pin[9].mode=1;S.pin[9].v=1;ok('motor ke pin',S.periksa(S.hasil()).some(x=>/40 mA/.test(x.k)))}
+{const S=new Rangkaian(),r=S.tambah('rly');S.kabel('5V',r.id+'.VCC');S.kabel('GND1',r.id+'.GND');S.kabel('D7',r.id+'.IN');ok('relay on',S.uji({7:1}).tarik[r.id]===true);ok('relay off',S.uji({7:0}).tarik[r.id]===false);r.v.aktif='LOW';ok('relay low',S.uji({7:0}).tarik[r.id]===true&&S.uji({7:1}).tarik[r.id]===false)}
+{const S=new Rangkaian(),j=S.tambah('joy');S.kabel('5V',j.id+'.V5');S.kabel('GND1',j.id+'.GND');S.kabel('A0',j.id+'.X');ok('joystick',Math.abs(S.uji().V('A0')-2.5)<.05);const t=S.tambah('tcr');ok('id',t.id!==j.id)}
+{const S=new Rangkaian(),d=S.tambah('drv');S.kabel('D7',d.id+'.IN1');ok('gnd terpisah',S.periksa().some(x=>/belum disatukan/.test(x.k)))}
+{const S=new Rangkaian();pasang(S,L.find(l=>l.id==='dinamo').langkah.slice(0,3).flatMap(l=>l.pasang));ok('tanpa dioda',S.periksa().some(x=>/Dioda/.test(x.k)))}
+// kit resmi
+{const S=new Rangkaian();pasang(S,L.find(l=>l.id==='kapasitor').langkah.flatMap(l=>l.pasang||[]));S.pin[8].mode=1;S.pin[8].v=1;let t=0,v1=0;const id=S.parts.find(p=>p.t==='kap').id;while(t<5e6){S.waktu(t,16667);t+=16667;if(t<1.0e6)v1=S.vcap[id]}console.log('RC 1 s:',v1.toFixed(2),'V (teori 3.16), 5 s:',S.vcap[id].toFixed(2),'V');ok('rc',Math.abs(v1-3.13)<.12&&S.vcap[id]>4.9)}
+{const S=new Rangkaian();S.kabel('5V','T-1');S.kabel('GND3','T+1');S.kabel('T-3','j10');S.kabel('T+3','j11');S.tambah('kap',['g11','g10']);ok('kap terbalik',S.periksa(S.hasil()).some(x=>/Kapasitor terbalik/.test(x.k)))}
+{const S=new Rangkaian();S.tambah('mos',Rkt.lubang('mos','c14'));ok('gate',S.periksa().some(x=>/mengambang/.test(x.k)))}
+// ukuran papan
+{const n=()=>[...Rkt.T.values()].filter(q=>q.j==='bb'||q.j==='rel').length;const S=new Rangkaian();ok('400',n()===400,n());ok('ganti830',S.gantiPapan('830')===true&&n()===830,n());S.kabel('5V','T+1');ok('rel penuh',S.sama('T+50','5V'));S.gantiPapan('830',true);ok('rel putus',!S.sama('T+50','5V')&&S.sama('T+25','5V'));S.tambah('res',['a50','a54']);ok('tolak kecil',typeof S.gantiPapan('400')==='string',S.gantiPapan('400'));const d=S.simpan();Rkt.aturPapan(400);const Z=new Rangkaian();Z.muat(d);ok('muat830',n()===830&&Z.putus);const Q=new Rangkaian();ok('170',Q.gantiPapan('170')===true&&n()===170,n());ok('tanpa rel',typeof Q.kabel('GND3','T-1')==='string',Q.kabel('GND3','T-1'));Rkt.aturPapan(400)}
+// semua pelajaran
+const btn=(S,i,v,t)=>S.tekan(S.parts.filter(p=>p.t==='btn')[i].id,v,t*1e6);
+const stim={supermini:(S,t)=>btn(S,0,t>4&&t<6,t),gerak:(S,t)=>{S.parts.find(p=>p.t==='mpu').v.dongak=t>3?35:0},tongkat:(S,t)=>{S.parts.find(p=>p.t==='mpu').v.arah=t>2?60:0;btn(S,0,t>5&&t<5.3,t);btn(S,1,t>6&&t<6.3,t)},baterai:(S,t)=>{if(!t){S.parts.find(p=>p.t==='tpc').v.rprog='4.7';S.esp.v.usb=false;S.ubah()}},kemiringan:(S,t)=>{S.parts.find(p=>p.t==='mir').v.miring=t>1&&t<2;S.kotor=true},paralel:(S,t)=>{S.parts.find(p=>p.t==='pot').v.putar=Math.max(0.1,.5-t/4);S.kotor=true},layar:(S,t)=>{S.parts.find(p=>p.t==='pir').v.gerak=t>2&&t<2.5;S.kotor=true},tombol:(S,t)=>{const b=S.parts.find(p=>p.t==='btn');S.tekan(b.id,t%2<1,t*1e6)},redup:(S,t)=>{S.parts.find(p=>p.t==='pot').v.putar=Math.min(1,t/4);S.kotor=true},servo:(S,t)=>{S.parts.find(p=>p.t==='pot').v.putar=Math.min(1,t/4);S.kotor=true},malam:(S,t)=>{S.parts.find(p=>p.t==='ldr').v.lux=t<3?1:500;S.kotor=true},jarak:(S,t)=>{S.parts.find(p=>p.t==='us').v.cm=t<3?60:25;},parkir:(S,t)=>{S.parts.find(p=>p.t==='us').v.cm=t<3?80:12;}};
+for(const l of L){const S=new Rangkaian(),st=statBaru();let out='';S.cetak=s=>{out+=s;catatSeri(S,st,s)};const cat=[];S.catatan=x=>cat.push(x);
+ const tahap=[];l.langkah.forEach((q,i)=>{if(q.pasang){ok(l.id+i+' belum',!q.cek(S,st),'sudah lolos sebelum dipasang');const r=pasang(S,q.pasang);ok(l.id+i+' pasang',!r,r);ok(l.id+i+' cek',q.cek(S,st))}});
+ const kode=l.id==='papan'?l.kode.replace(/1000\)/g,'200)'):l.kode;if(l.id==='papan')st.lihat=new Set([1,2,3,4]);
+ const m=new Mesin(kompilasi(kode,S.otak),S);let w=[];const t0=Date.now();
+ for(let f=0;f<60*(l.id==='kapasitor'?11:8);f++){stim[l.id]?.(S,f/60);m.langkah(16667);S.waktu(m.us,16667);catat(S,st,m.us);w.push(...S.periksa(S.hasil()).map(x=>x.k))}
+ l.langkah.forEach((q,i)=>ok(l.id+i+' akhir',q.cek(S,st)));ok(l.id+' peringatan',!w.length,[...new Set(w)]+'');ok(l.id+' catatan',!cat.length,cat[0]);
+ const S2=new Rangkaian();S2.muat(S.simpan());ok(l.id+' simpan',S2.simpan()===S.simpan());
+ console.log(l.id,Date.now()-t0+'ms',m.pelan?'PELAN':'',JSON.stringify(out.slice(-40)))}
+console.log(gagal ? gagal + ' GAGAL' : 'SEMUA LOLOS'); process.exitCode = gagal ? 1 : 0;
