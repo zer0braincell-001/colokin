@@ -34,6 +34,7 @@ Pemilik memakai ini untuk belajar, lalu membeli part yang sama dan merakitnya. *
 7. **`app.js`**: ikon di `RAK`, masuk satu `KEL`, pengatur di `ATUR`/`TAHAN`/`GANTI`/`PIL`, angka di `nilai()`, dan `BERPIN` bila modulnya berkaki pin.
 8. **`data.js`**: fakta dan sumber (`datasheet`, `penjual`, atau `umum`).
 9. **Pelajaran** di `pelajaran.js` sebelum `bebas`. `pasang` = contoh pemasangan, `cek` = pemeriksaan listrik yang tidak bergantung nomor lubang. `nyata` = hal yang berbeda di barang asli.
+   Pelajaran berseri memakai `grup:'Proyek: Nama'` supaya berkumpul di daftar. `layar:true` menampilkan Layar uji, yang titiknya digerakkan oleh paket `{t,q,ts}` dari program (`layarUji()` di `pelajaran.js`, meniru mode relative Tilt Ninja).
 10. **Uji**: tambahkan ke `uji/c3.js` atau `uji/inti.js`, dan rangsangan pelajaran baru di `stim`. Nilai pembanding berasal dari hitungan tangan atau datasheet.
 11. `node alat/prompt.js`.
 

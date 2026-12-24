@@ -341,7 +341,9 @@ class Rangkaian {
     if (this.usbKeLipo()) { const b = this.parts.find(p => p.t === 'lip'), a = H ? Math.max(0, -(H.bat[b.id] || 0)) : 0; tambah(2, 'USB 5 V masuk langsung ke LiPo', `Pin 5V, OUT+, dan B+ satu jalur, jadi 5 V dari USB SuperMini mendorong arus ke sel tanpa pengatur cas${a > 50 ? ` (terhitung ${(a / 1000).toFixed(1).replace('.', ',')} A)` : ''}. Sel bisa panas dan terbakar. Cabut salah satu, atau putus jalur OUT+ dengan saklar sebelum mencolok USB.`, id); }
   }
   // USB SuperMini tercolok sementara LiPo sejalur dengan pin 5V, langsung atau lewat TP4056
-  usbKeLipo() { return !!this.esp && this.esp.v.usb && this.parts.some(b => b.t === 'lip' && (this.sama(b.h[0], '5V') || this.parts.some(t => t.t === 'tpc' && this.sama(t.h[0], '5V') && this.sama(t.h[1], b.h[0]) && this.sama(t.h[2], b.h[1])))); }
+  usbKeLipo() { return !!this.esp && this.esp.v.usb && this.parts.some(b => b.t === 'lip' && (this.tembus(b.h[0], '5V') || this.parts.some(t => t.t === 'tpc' && this.tembus(t.h[0], '5V') && this.sama(t.h[1], b.h[0]) && this.sama(t.h[2], b.h[1])))); }
+  // sama jalur, termasuk lewat saklar geser yang sedang menutup
+  tembus(a, b) { const uf = this.uf(), tuju = uf(b), lihat = new Set([uf(a)]); for (let ubah = true; ubah;) { ubah = false; for (const p of this.parts) if (p.t === 'skl') { const x = uf(p.h[1]), y = uf(p.v.kanan ? p.h[2] : p.h[0]); if (lihat.has(x) !== lihat.has(y)) { lihat.add(x).add(y); ubah = true; } } } return lihat.has(tuju); }
   periksaLipo(H, tambah) {
     for (const p of this.parts) {
       if (p.t === 'lip') {

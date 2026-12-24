@@ -27,6 +27,11 @@ with sync_playwright() as p:
         g.click('#jalan'); g.wait_for_timeout(900); jalan = g.evaluate('!!__uji.M'); g.screenshot(path=str(KE / f'{i}.png')); print(i, 'jalan' if jalan else 'TIDAK JALAN: ' + g.inner_text('#pesan'))
         if not jalan: galat.append(i + ' tidak jalan')
         else: g.click('#jalan')
+    # Layar uji: seretan sungguhan harus sampai ke titik lewat sensor, program, dan paket
+    g.click('.tab[data-t=langkah]'); g.click('#bukaDaftar'); g.screenshot(path=str(KE / '_daftar.png')); g.click('#daftar [data-id=ninja2]'); g.wait_for_timeout(300)
+    g.click('#jalan'); g.wait_for_function('__uji.st.paket > 5', timeout=60000); g.locator('#layarUji').scroll_into_view_if_needed(); k = g.locator('#layarUji').bounding_box(); cx, cy = k['x'] + k['width'] / 2, k['y'] + k['height'] / 2
+    g.mouse.move(cx, cy); g.mouse.down(); g.mouse.move(cx + 90, cy - 60, steps=12); g.mouse.up(); g.wait_for_timeout(5000); t = g.evaluate('[__uji.st.layar.x, __uji.st.layar.y]'); print('titik setelah seret kanan-atas:', t); g.screenshot(path=str(KE / '_layar.png'))
+    if not (t[0] > 190 and t[1] < 85): galat.append(f'layar uji tidak mengikuti seretan {t}')
     for nama, w, h, gelap in [('gelap', 1440, 900, True), ('hp', 390, 800, False)]:
         q = buka(w, h, gelap); lebar = q.evaluate('document.documentElement.scrollWidth'); q.screenshot(path=str(KE / f'_{nama}.png'))
         if lebar > w: galat.append(f'{nama}: halaman melebar {lebar}px')

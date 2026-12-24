@@ -39,7 +39,7 @@ function buka(id) {
   $('#daftar').hidden = true; $('#bukaDaftar').setAttribute('aria-expanded', 'false'); teksCek = ''; $('#isi').scrollTop = 0;
   sorot(); berubah(true); petunjuk(); tulisSeri(); if (siap3d) Panggung.arah('miring');
 }
-function daftar() { $('#daftar').innerHTML = L.map((l, i) => `<button data-id="${l.id}" class="${l === P ? 'kini' : ''} ${D.lulus.includes(l.id) ? 'lulus' : ''}"><i class="f">${D.lulus.includes(l.id) ? '✓' : l.id === 'bebas' ? '∞' : i + 1}</i><span>${l.j}</span><small>${l.s}</small></button>`).join(''); }
+function daftar() { let g; $('#daftar').innerHTML = L.map((l, i) => `${l.grup !== g ? (g = l.grup, `<h3>${g || 'Tanpa langkah'}</h3>`) : ''}<button data-id="${l.id}" class="${l === P ? 'kini' : ''} ${D.lulus.includes(l.id) ? 'lulus' : ''}"><i class="f">${D.lulus.includes(l.id) ? '✓' : l.id === 'bebas' ? '∞' : i + 1}</i><span>${l.j}</span><small>${l.s}</small></button>`).join(''); }
 $('#bukaDaftar').onclick = e => { const n = $('#daftar'); daftar(); n.hidden = !n.hidden; e.currentTarget.setAttribute('aria-expanded', String(!n.hidden)); };
 $('#daftar').onclick = e => { const b = e.target.closest('button'); if (b) { simpan(); buka(b.dataset.id); } };
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#daftar,#bukaDaftar')) $('#daftar').hidden = true; });
@@ -194,7 +194,7 @@ const ATUR = {
   tmp:[['Suhu', 'suhu', -10, 100, sama, sama, v => v + ' °C']], us:[['Jarak benda', 'cm', 2, 420, sama, sama, v => v > 400 ? 'di luar jangkauan' : v + ' cm']],
   din:[['Tahan dinamo', 'beban', 0, 100, v => v / 100, v => v * 100, pers]], ttm:[['Tahan roda', 'beban', 0, 100, v => v / 100, v => v * 100, pers]],
   tcr:[['Permukaan', 'gelap', 0, 100, v => v / 100, v => v * 100, v => v > .5 ? 'hitam' : 'putih']], mpu:[['Dongak (ujung X)', 'dongak', -90, 90, sama, sama, v => v + '°'], ['Guling', 'guling', -90, 90, sama, sama, v => v + '°'], ['Arah putar', 'arah', -180, 180, sama, sama, v => v + '°']], lip:[['Isi LiPo', 'isi', 0, 100, v => v / 100, v => v * 100, pers]], joy:[['Joystick X', 'x', 0, 100, v => v / 100, v => v * 100, pers], ['Joystick Y', 'y', 0, 100, v => v / 100, v => v * 100, pers]] };
-const GANTI = { skl:[['kanan', () => 'Geser saklar']], esp:[['usb', v => v ? 'USB SuperMini: tercolok' : 'USB SuperMini: dicabut'], ['wifi', v => v ? 'Beban WiFi: puncak 335 mA' : 'Beban WiFi: mati']], tpc:[['usb', v => v ? 'Charger TP4056: tercolok' : 'Charger TP4056: dicabut']] };
+const GANTI = { skl:[['kanan', v => v ? 'Saklar: di kanan' : 'Saklar: di kiri']], esp:[['usb', v => v ? 'USB SuperMini: tercolok' : 'USB SuperMini: dicabut'], ['wifi', v => v ? 'Beban WiFi: puncak 335 mA' : 'Beban WiFi: mati']], tpc:[['usb', v => v ? 'Charger TP4056: tercolok' : 'Charger TP4056: dicabut']] };
 const TAHAN = { btn:['Tahan tombol', 'tekan'], joy:['Tekan joystick', 'tekan'], pir:['Ada gerakan', 'gerak'], mir:['Miringkan', 'miring'] };
 function alam() {
   const no = p => { const q = S.parts.filter(x => x.t === p.t); return q.length > 1 ? ' ' + (q.indexOf(p) + 1) : ''; };
@@ -235,6 +235,7 @@ function tulisSeri() { const e = $('#keluar'), bawah = e.scrollHeight - e.scroll
 $('#fSeri').onsubmit = e => { e.preventDefault(); const k = $('#kirim'); if (M && k.value) M.masuk = (M.masuk + k.value + '\n').slice(0, 64); else if (!M) { keluar += '[catatan] Jalankan sketch dulu\n'; tulisSeri(); } k.value = ''; };
 let terakhir = 0, tPanel = 0, lebih5 = 0;
 function putar(now) {
+  gambarLayar();
   requestAnimationFrame(putar);
   if (jalan && M) {
     const dt = Math.min(50, terakhir ? now - terakhir : 16) * 1000; terakhir = now;
@@ -252,6 +253,23 @@ const TAB = [['langkah', 'Langkah'], ['kode', 'Kode'], ['cek', 'Cek'], ['rakit',
 function gantiTab(t) { tab = t; document.body.dataset.tab = t; teksCek = ''; $('#isi').scrollTop = 0; panel(); }
 $('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) gantiTab(b.dataset.t); };
 addEventListener('resize', () => { if (tab === 'kode' && innerWidth > 760) gantiTab('langkah'); });
+// ---- Layar uji: titik digerakkan oleh paket dari program, bukan oleh seretan ----
+const kotakLayar = document.createElement('div'); kotakLayar.innerHTML = '<div class="lbl2"><b class="f">Layar uji</b><span id="kenaLayar"></span></div><canvas id="layarUji" role="img" aria-label="Layar uji arah tongkat. Seret untuk mengayun tongkat, atau pakai penggeser Guling dan Arah putar."></canvas>';
+const kanvasL = kotakLayar.querySelector('canvas'), kenaL = kotakLayar.querySelector('#kenaLayar'); let seretL = null, tandaL = '';
+function geserImu(k, v, lo, hi) { const p = S.parts.find(q => q.t === 'mpu'); if (!p) return; p.v[k] = Math.max(lo, Math.min(hi, p.v[k] + v)); const e = $(`#alam [data-p="${p.id}"][data-a="${k}"]`); if (e) { e.value = p.v[k]; e.previousElementSibling.textContent = Math.round(p.v[k]) + '°'; } }
+kanvasL.addEventListener('pointerdown', e => { e.preventDefault(); seretL = { id:e.pointerId, x:e.clientX, y:e.clientY, jauh:0 }; });
+addEventListener('pointermove', e => { if (!seretL || e.pointerId !== seretL.id) return; const g = Materi.LAYAR.ayun / kanvasL.clientWidth || 0.1, dx = e.clientX - seretL.x, dy = e.clientY - seretL.y; seretL.x = e.clientX; seretL.y = e.clientY; seretL.jauh += Math.hypot(dx, dy); if (seretL.jauh > 40 && st.layar && jalan) st.layar.seret = 1; geserImu('arah', -dx * g, -180, 180); geserImu('guling', dy * g, -90, 90); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (seretL?.id === e.pointerId) seretL = null; });
+function gambarLayar() {
+  if (!P.layar || !kanvasL.isConnected || !kanvasL.clientWidth) return; const a = st.layar, tanda = [kanvasL.clientWidth, document.documentElement.dataset.mode, jalan, a && a.t, a && a.kena].join(); if (tanda === tandaL) return; tandaL = tanda;
+  const { w, h, r, batu } = Materi.LAYAR, dpr = Math.min(2, devicePixelRatio || 1), lb = kanvasL.clientWidth, sk = lb * dpr / w; kanvasL.width = lb * dpr; kanvasL.height = Math.round(h * sk);
+  const x = kanvasL.getContext('2d'), W = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); x.scale(sk, sk); x.lineJoin = x.lineCap = 'round'; x.fillStyle = '#231a4a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3d3170'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(w / 2, 0); x.lineTo(w / 2, h); x.moveTo(0, h / 2); x.lineTo(w, h / 2); x.stroke();
+  const n = a ? a.kena : 0, bt = (bx, by, k) => { x.beginPath(); [0, 1, 2, 3, 4, 5, 6].forEach(i => { const q = i * Math.PI * 2 / 7 + n, j = r * (i % 2 ? .82 : 1.05) * k; x[i ? 'lineTo' : 'moveTo'](bx + Math.cos(q) * j, by + Math.sin(q) * j); }); x.closePath(); x.fillStyle = '#ffcf4d'; x.fill(); x.strokeStyle = '#0c0716'; x.lineWidth = 3; x.stroke(); };
+  if (a) { const [bx, by] = batu[n % batu.length]; bt(bx, by, 1); if (a.pecah && a.ts - a.pecah.ts < 400) { const u = (a.ts - a.pecah.ts) / 400; x.strokeStyle = '#ffcf4d'; x.lineWidth = 4 * (1 - u) + .5; for (let i = 0; i < 8; i++) { const q = i * Math.PI / 4; x.beginPath(); x.moveTo(a.pecah.x + Math.cos(q) * (10 + 22 * u), a.pecah.y + Math.sin(q) * (10 + 22 * u)); x.lineTo(a.pecah.x + Math.cos(q) * (16 + 34 * u), a.pecah.y + Math.sin(q) * (16 + 34 * u)); x.stroke(); } }
+    for (let i = 1; i < a.jejak.length; i++) { x.strokeStyle = '#ff6a5c'; x.globalAlpha = i / a.jejak.length; x.lineWidth = 1 + 6 * i / a.jejak.length; x.beginPath(); x.moveTo(...a.jejak[i - 1]); x.lineTo(...a.jejak[i]); x.stroke(); } x.globalAlpha = 1; x.beginPath(); x.arc(a.x, a.y, 7, 0, 7); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#0c0716'; x.lineWidth = 3; x.stroke(); }
+  if (!jalan || !a) { x.fillStyle = '#0c0716b0'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '600 17px Fredoka, system-ui, sans-serif'; x.fillText(jalan ? 'Menunggu paket. Jangan digerakkan' : 'Jalankan untuk menyalakan layar', w / 2, h / 2 + 6); }
+  kenaL.textContent = `${n} batu terbelah`;
+}
 let teksTab = '';
 function panel() {
   const pr = peringatan(), n = pr.length;
@@ -259,11 +277,11 @@ function panel() {
   lolos = P.langkah.map((q, i) => { let ok = false; try { ok = !!q.cek(S, st); } catch (e) { ok = false; } if (ok && !q.pasang) pernah[i] = true; return q.pasang ? ok : ok || !!pernah[i]; });
   tandaiPerlu();
   if (P.langkah.length && lolos.every(Boolean) && !D.lulus.includes(P.id)) { D.lulus.push(P.id); $('#maju').textContent = `${D.lulus.length} dari ${L.length - 1} selesai`; simpan(); }
-  const h = ({ langkah:pLangkah, cek:() => pCek(pr), rakit:pRakit, data:pData, kode:() => '' })[tab](); if (h === teksCek) return; if (document.activeElement?.closest?.('#sambung') && teksCek) return; teksCek = h; const y = $('#isi').scrollTop; $('#isi').innerHTML = h; $('#isi').scrollTop = y;
+  const h = ({ langkah:pLangkah, cek:() => pCek(pr), rakit:pRakit, data:pData, kode:() => '' })[tab](); if (h === teksCek) return; if (document.activeElement?.closest?.('#sambung') && teksCek) return; teksCek = h; const y = $('#isi').scrollTop; $('#isi').innerHTML = h; $('#wadahLayar')?.append(kotakLayar); $('#isi').scrollTop = y;
 }
 function pLangkah() {
   const i = lolos.indexOf(false); const nx = L[L.indexOf(P) + 1];
-  return `<h2>${P.j}</h2><p>${P.d}</p><ol class="lk">${P.langkah.map((q, k) => `<li class="${lolos[k] ? 'ok' : k === i ? 'kini' : ''}"><i>${lolos[k] ? '✓' : k + 1}</i><span>${q.t}</span>${k === i && q.pasang ? `<button data-bantu="${k}">Tunjukkan caranya</button>` : ''}</li>`).join('')}</ol>${P.langkah.length && i < 0 ? `<div id="lulus"><b class="f">Rangkaian dan program lolos</b><p>Lanjutkan ke tab Rakit asli untuk membuatnya dengan komponen sungguhan.</p>${nx ? `<button data-buka="${nx.id}">Lanjut: ${nx.j}</button>` : ''}</div>` : ''}${S.parts.length || S.wires.length ? '<p><button data-kosong>Kosongkan meja</button></p>' : ''}`;
+  return `<h2>${P.j}</h2><p>${P.d}</p>${P.layar ? '<div id="wadahLayar"></div>' : ''}<ol class="lk">${P.langkah.map((q, k) => `<li class="${lolos[k] ? 'ok' : k === i ? 'kini' : ''}"><i>${lolos[k] ? '✓' : k + 1}</i><span>${q.t}</span>${k === i && q.pasang ? `<button data-bantu="${k}">Tunjukkan caranya</button>` : ''}</li>`).join('')}</ol>${P.langkah.length && i < 0 ? `<div id="lulus"><b class="f">Rangkaian dan program lolos</b><p>Lanjutkan ke tab Rakit asli untuk membuatnya dengan komponen sungguhan.</p>${nx ? `<button data-buka="${nx.id}">Lanjut: ${nx.j}</button>` : ''}</div>` : ''}${S.parts.length || S.wires.length ? '<p><button data-kosong>Kosongkan meja</button></p>' : ''}`;
 }
 function pCek(pr) { return `<h2>Pemeriksaan rangkaian</h2>${pr.map(x => `<div class="awas l${x.lv}"><b>${x.k}</b>${x.s}</div>`).join('') || `<p>${S.parts.length ? 'Tidak ada masalah yang terdeteksi' : 'Belum ada komponen'}${jalan || !S.parts.length ? '.' : '. Arus pin baru bisa dihitung saat program berjalan.'}</p>`}<h3>Sambungkan dengan mengetik</h3><p>Tulis nama titik seperti D8, A0, 5V, GND3, j10, atau T-1 (rel atas minus) dan B+1 (rel bawah plus).</p><form id="sambung"><input id="dari" aria-label="Dari titik" placeholder="D8" autocomplete="off"><input id="ke" aria-label="Ke titik" placeholder="j10" autocomplete="off"><button>Pasang</button></form>`; }
 const warnaNama = w => NW[Object.keys(WARNA).find(k => WARNA[k] === w)] || '';

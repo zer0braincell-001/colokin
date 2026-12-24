@@ -15,6 +15,144 @@ const relAtas = k('GND3', 'T-1', H), relBawah = [k('GND2', 'B-1', H), k('5V', 'B
 const relAtas2 = [relAtas, k('5V', 'T+1', M)];
 const ledDi = (pin, col, warna, w) => [k(pin, 'j' + col, w), c('res', ['h' + col, 'h' + (col + 4)], { ohm:220 }), c('led', ['g' + (col + 4), 'g' + (col + 5)], { warna }), k('j' + (col + 5), 'T-' + Math.min(25, col + 4), H)];
 
+// program tongkat Tilt Ninja, dipakai beberapa pelajaran. Bagian tombol hanya ada bila diminta
+const kodeTongkat = tombol => `#include <Wire.h>
+
+const int MPU = 0x68;
+const int SDA_PIN = 6, SCL_PIN = 7, LED = 8;${tombol ? `
+const int CAPTURE = 3, MODE = 4;` : ''}
+const int KIRIM_TIAP = 33;               // milidetik, sekitar 30 paket per detik
+const float D2R = PI / 180.0;
+
+float ax, ay, az, gx, gy, gz;            // g dan derajat per detik
+float gx0 = 0, gy0 = 0, gz0 = 0;         // geseran nol gyro
+float w = 1, x = 0, y = 0, z = 0;        // arah tongkat sebagai quaternion
+unsigned long tLalu, tKirim = 0;
+long nomor = 0;
+${tombol ? `
+const int N = 9;                         // sekitar 300 ms arah terakhir
+float rw[N], rx[N], ry[N], rz[N];
+int isi = 0, ke = 0;
+unsigned long capLalu = 0, modeLalu = 0;
+` : ''}
+void tulisReg(byte alamat, byte nilai) {
+  Wire.beginTransmission(MPU);
+  Wire.write(alamat);
+  Wire.write(nilai);
+  Wire.endTransmission();
+}
+
+int16_t baca16() {
+  int tinggi = Wire.read();
+  return (tinggi << 8) | Wire.read();
+}
+
+void bacaSensor() {
+  Wire.beginTransmission(MPU);
+  Wire.write(0x3B);
+  Wire.endTransmission(false);
+  Wire.requestFrom(MPU, 14);
+  float sx = baca16() / 16384.0, sy = baca16() / 16384.0, sz = baca16() / 16384.0;
+  baca16();                              // suhu, dilewati
+  float px = baca16() / 16.4, py = baca16() / 16.4, pz = baca16() / 16.4;
+  // Game membaca +Y sebagai ujung tongkat. Di breadboard, Y sensor menghadap
+  // kiri (ke arah VCC) sedangkan ujungnya di kanan, jadi X dan Y dibalik.
+  ax = -sx;  ay = -sy;  az = sz;
+  gx = -px;  gy = -py;  gz = pz;
+}
+
+void hitungArah(float dt) {
+  float p = (gx - gx0) * D2R, q = (gy - gy0) * D2R, r = (gz - gz0) * D2R;
+  float n = sqrt(ax * ax + ay * ay + az * az);
+  if (n > 0.7 && n < 1.3) {              // percepatan hanya dipercaya saat tidak diayun
+    float ux = 2 * (x * z - w * y), uy = 2 * (w * x + y * z), uz = w * w - x * x - y * y + z * z;
+    p += (ay * uz - az * uy) / n;        // tarik pelan ke arah "atas" yang sebenarnya
+    q += (az * ux - ax * uz) / n;
+    r += (ax * uy - ay * ux) / n;
+  }
+  float h = dt / 2, a = w, b = x, c = y, d = z;
+  w = a - (b * p + c * q + d * r) * h;
+  x = b + (a * p + c * r - d * q) * h;
+  y = c + (a * q - b * r + d * p) * h;
+  z = d + (a * r + b * q - c * p) * h;
+  float m = sqrt(w * w + x * x + y * y + z * z);
+  w /= m;  x /= m;  y /= m;  z /= m;
+}
+
+void kirimArah() {
+  // di barang asli baris ini menjadi wsClient.sendTXT(...)
+  Serial.printf("{\\"t\\":%ld,\\"q\\":[%.4f,%.4f,%.4f,%.4f],\\"ts\\":%lu}\\n", ++nomor, w, x, y, z, millis());${tombol ? `
+  rw[ke] = w;  rx[ke] = x;  ry[ke] = y;  rz[ke] = z;
+  ke = (ke + 1) % N;
+  if (isi < N) isi++;` : ''}
+}
+${tombol ? `
+void kirimCapture() {
+  // rata-rata arah SEBELUM tombol ditekan, supaya goyangan jari tidak ikut
+  float a = 0, b = 0, c = 0, d = 0;
+  for (int i = 0; i < isi; i++) {
+    float s = rw[i] * w + rx[i] * x + ry[i] * y + rz[i] * z < 0 ? -1.0 : 1.0;
+    a += s * rw[i];  b += s * rx[i];  c += s * ry[i];  d += s * rz[i];
+  }
+  float n = sqrt(a * a + b * b + c * c + d * d);
+  if (n < 0.001) return;
+  Serial.printf("{\\"btn\\":\\"capture\\",\\"id\\":\\"%08lx\\",\\"q\\":[%.4f,%.4f,%.4f,%.4f]}\\n", random(2147483647), a / n, b / n, c / n, d / n);
+}
+
+void cekTombol() {
+  unsigned long kini = millis();         // satu tekanan paling banyak tiap 500 ms
+  if (digitalRead(CAPTURE) == LOW) {
+    if (kini - capLalu > 500) kirimCapture();
+    capLalu = kini;
+  }
+  if (digitalRead(MODE) == LOW) {
+    if (kini - modeLalu > 500) Serial.printf("{\\"btn\\":\\"mode\\",\\"id\\":\\"%08lx\\"}\\n", random(2147483647));
+    modeLalu = kini;
+  }
+}
+` : ''}
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED, OUTPUT);
+  digitalWrite(LED, LOW);                // biru menyala selama kalibrasi${tombol ? `
+  pinMode(CAPTURE, INPUT_PULLUP);
+  pinMode(MODE, INPUT_PULLUP);` : ''}
+  Wire.begin(SDA_PIN, SCL_PIN);
+  Wire.setClock(400000);
+  tulisReg(0x6B, 0);                     // bangun dari tidur
+  tulisReg(0x1B, 0x18);                  // gyro sampai 2000 derajat per detik
+  delay(50);
+  float jx = 0, jy = 0, jz = 0;
+  for (int i = 0; i < 100; i++) {        // kalibrasi, tongkat harus diam
+    bacaSensor();
+    jx += gx;  jy += gy;  jz += gz;
+    delay(5);
+  }
+  gx0 = jx / 100;  gy0 = jy / 100;  gz0 = jz / 100;
+  digitalWrite(LED, HIGH);
+  tLalu = micros();
+}
+
+void loop() {
+  bacaSensor();
+  unsigned long kini = micros();
+  hitungArah((kini - tLalu) / 1000000.0);
+  tLalu = kini;${tombol ? `
+  cekTombol();` : ''}
+  if (millis() - tKirim >= KIRIM_TIAP) {
+    tKirim = millis();
+    kirimArah();
+  }
+  delay(5);
+}
+`;
+
+const imuNinja = S => S.otak === 'c3' && kaki(S, 'mpu', 0, '3V3') && kaki(S, 'mpu', 1, 'GND1') && kaki(S, 'mpu', 3, 'D6') && kaki(S, 'mpu', 2, 'D7');
+const tombolNinja = S => S.otak === 'c3' && [3, 4].every(g => S.parts.some(b => b.t === 'btn' && S.uji({ [g]:'pull' }, { [b.id]:{ tekan:false } }).V('D' + g) > 2.5 && S.uji({ [g]:'pull' }, { [b.id]:{ tekan:true } }).V('D' + g) < 0.8));
+const pasangImu = () => [c('esp', 'c3'), c('mpu', 'j14'), k('i5', 'i14', M), k('i4', 'i15', H), k('a4', 'i17', B), k('a5', 'i16', J), k('a3', 'i21', U)];
+const pasangTombol = () => [c('btn', 'f23', { tinggi:'11' }), c('btn', 'f27', { tinggi:'11' }), k('i7', 'j23', K), k('i6', 'j27', O), k('h4', 'B-3', H), k('a25', 'B-21', H), k('a29', 'B-25', H)];
+const NINJA = 'Proyek: Tilt Ninja';
+
 const L = [
 { id:'papan', j:'Kenali papannya', s:'Uno R3 tanpa komponen apa pun', d:'Mulai dari papan saja. LED kecil bertanda L sudah tersambung ke pin 13, jadi program pertamamu bisa jalan tanpa kabel.',
   langkah:[
@@ -663,99 +801,6 @@ void loop() {
 }
 `, nyata:['Sablon di modul menunjukkan arah sumbu: X menjauhi deretan kaki, Y ke arah VCC.', 'Setiap sensor punya geseran nol sendiri. Di simulator nilainya kecil dan tetap, di barang asli bisa lebih besar, jadi kalibrasi saat modul diam.', 'Alamat tidak ketemu? Cek solderan kaki SDA dan SCL dulu, baru kabelnya.', 'Ada modul GY-521 dengan chip pengganti yang membalas WHO_AM_I selain 0x68.'] },
 
-{ id:'tongkat', otak:'c3', j:'Tongkat Tilt Ninja', s:'Sensor, dua tombol, dan paket data', d:'Rangkaian tongkat dari proyek Tilt Ninja. Programnya menyusun paket yang sama dengan yang dikirim HP: arah dalam bentuk quaternion, plus tombol CAPTURE dan MODE. Pengiriman lewat WiFi tidak disimulasikan, jadi paketnya dicetak ke Serial.',
-  langkah:[
-    { t:'Pasang SuperMini dan GY-521, lalu sambungkan daya, SDA ke GPIO6, dan SCL ke GPIO7.', pasang:[c('esp', 'c3'), c('mpu', 'j14'), k('i5', 'i14', M), k('i4', 'i15', H), k('a4', 'i17', B), k('a5', 'i16', J)], cek:S => S.otak === 'c3' && kaki(S, 'mpu', 0, '3V3') && kaki(S, 'mpu', 1, 'GND1') && kaki(S, 'mpu', 3, 'D6') && kaki(S, 'mpu', 2, 'D7') },
-    { t:'Sambungkan INT ke GPIO5. Kaki ini baru dipakai saat memakai DMP di barang asli.', pasang:[k('a3', 'i21', U)], cek:S => S.otak === 'c3' && kaki(S, 'mpu', 7, 'D5') },
-    { t:'Pasang dua tombol ke GND: CAPTURE di GPIO3 dan MODE di GPIO4.', pasang:[c('btn', 'f23', { tinggi:'11' }), c('btn', 'f27', { tinggi:'11' }), k('i7', 'j23', K), k('i6', 'j27', O), k('h4', 'B-3', H), k('a25', 'B-21', H), k('a29', 'B-25', H)], cek:S => S.otak === 'c3' && [3, 4].every(g => S.parts.some(b => b.t === 'btn' && S.uji({ [g]:'pull' }, { [b.id]:{ tekan:false } }).V('D' + g) > 2.5 && S.uji({ [g]:'pull' }, { [b.id]:{ tekan:true } }).V('D' + g) < 0.8)) },
-    { t:'Jalankan. Biarkan diam satu detik untuk kalibrasi, lalu paket mulai keluar.', cek:(S, s) => s.paket >= 30 },
-    { t:'Geser Arah putar sampai lewat 40 derajat. Quaternion harus ikut berputar.', cek:(S, s) => !!s.putarCocok },
-    { t:'Tekan kedua tombol. Paket capture dan mode harus muncul.', cek:(S, s) => !!s.paketCapture && !!s.paketMode }],
-  kode:`#include <Wire.h>
-
-const int MPU = 0x68, CAPTURE = 3, MODE = 4;
-const float D2R = PI / 180.0;
-
-float ax, ay, az, gx, gy, gz;             // g dan derajat per detik
-float gx0 = 0, gy0 = 0, gz0 = 0;          // geseran nol gyro
-float roll = 0, pitch = 0, yaw = 0;       // derajat
-unsigned long tLalu, tKirim;
-long nomor = 0, nomorTombol = 0;
-bool capLalu = HIGH, modeLalu = HIGH;
-
-int16_t baca16() {
-  int tinggi = Wire.read();
-  return (tinggi << 8) | Wire.read();
-}
-
-void bacaSensor() {
-  Wire.beginTransmission(MPU);
-  Wire.write(0x3B);
-  Wire.endTransmission(false);
-  Wire.requestFrom(MPU, 14);
-  ax = baca16() / 16384.0;  ay = baca16() / 16384.0;  az = baca16() / 16384.0;
-  baca16();                                // suhu, dilewati
-  gx = baca16() / 131.0;  gy = baca16() / 131.0;  gz = baca16() / 131.0;
-}
-
-void setup() {
-  Serial.begin(115200);
-  pinMode(CAPTURE, INPUT_PULLUP);
-  pinMode(MODE, INPUT_PULLUP);
-  Wire.begin(6, 7);
-  Wire.setClock(400000);
-  Wire.beginTransmission(MPU);
-  Wire.write(0x6B);
-  Wire.write(0);
-  Wire.endTransmission();
-  delay(50);
-  float sx = 0, sy = 0, sz = 0;
-  for (int i = 0; i < 100; i++) {          // kalibrasi, tongkat harus diam
-    bacaSensor();
-    sx += gx;  sy += gy;  sz += gz;
-    delay(5);
-  }
-  gx0 = sx / 100;  gy0 = sy / 100;  gz0 = sz / 100;
-  tLalu = micros();
-}
-
-void kirimArah() {
-  float cr = cos(roll * D2R / 2),  sr = sin(roll * D2R / 2);
-  float cp = cos(pitch * D2R / 2), sp = sin(pitch * D2R / 2);
-  float cy = cos(yaw * D2R / 2),   sy = sin(yaw * D2R / 2);
-  float w = cr * cp * cy + sr * sp * sy;
-  float x = sr * cp * cy - cr * sp * sy;
-  float y = cr * sp * cy + sr * cp * sy;
-  float z = cr * cp * sy - sr * sp * cy;
-  Serial.printf("{\\"t\\":%ld,\\"q\\":[%.4f,%.4f,%.4f,%.4f],\\"ts\\":%lu}\\n", nomor++, w, x, y, z, millis());
-}
-
-void loop() {
-  bacaSensor();
-  unsigned long kini = micros();
-  float dt = (kini - tLalu) / 1000000.0;
-  tLalu = kini;
-
-  // gyro cepat tetapi hanyut, percepatan lambat tetapi punya acuan ke bawah
-  float rollA = degrees(atan2(ay, az));
-  float pitchA = degrees(atan2(-ax, sqrt(ay * ay + az * az)));
-  roll = 0.98 * (roll + (gx - gx0) * dt) + 0.02 * rollA;
-  pitch = 0.98 * (pitch + (gy - gy0) * dt) + 0.02 * pitchA;
-  yaw += (gz - gz0) * dt;                  // tanpa acuan, lama-lama hanyut
-
-  bool cap = digitalRead(CAPTURE), mod = digitalRead(MODE);
-  if (cap == LOW && capLalu == HIGH) Serial.printf("{\\"btn\\":\\"capture\\",\\"id\\":%ld}\\n", ++nomorTombol);
-  if (mod == LOW && modeLalu == HIGH) Serial.printf("{\\"btn\\":\\"mode\\",\\"id\\":%ld}\\n", ++nomorTombol);
-  capLalu = cap;  modeLalu = mod;
-
-  if (millis() - tKirim >= 33) {           // sekitar 30 paket per detik
-    tKirim = millis();
-    kirimArah();
-  }
-  delay(5);
-}
-`, nyata:['Di proyek asli, quaternion diambil dari DMP di dalam MPU6050, bukan dihitung ESP32. Kode ini hanya memberi paket berbentuk sama supaya tombol, kabel, dan alur datanya bisa diuji sebelum barangnya disolder.', 'Paket capture di proyek asli juga membawa q. Tambahkan sebelum dipakai ke display.html.', 'Sumbu tunjuk tongkat harus dipetakan ke +Y seperti di HP. Tentukan dulu arah pasang modulnya, X atau Y yang menghadap ujung tongkat.', 'Pin SDA, SCL, INT, CAPTURE, dan MODE mengikuti ASSEMBLY.md yang masih tentatif. Cocokkan dengan tulisan di papanmu.'] },
-
 { id:'baterai', otak:'c3', j:'Lepas dari USB', s:'LiPo dan pengisi TP4056', d:'LiPo satu sel masuk ke TP4056, lalu keluar ke pin 5V SuperMini. Regulator di papan menurunkannya ke 3,3 V. Arus cas bawaan modul 1 A terlalu besar untuk sel kecil.',
   langkah:[
     { t:'Pasang SuperMini di breadboard, lalu letakkan LiPo dan TP4056 di meja.', pasang:[c('esp', 'c3'), c('lip'), c('tpc')], cek:S => S.otak === 'c3' && ada(S, 'lip') && ada(S, 'tpc') },
@@ -777,6 +822,62 @@ void loop() {
 }
 `, nyata:['Jangan pernah mencolok USB SuperMini saat LiPo masih tersambung. OUT+ dan B+ satu jalur, jadi 5 V masuk ke sel tanpa pengatur arus. Pasang saklar di jalur OUT+ dan matikan sebelum mengunggah program.', 'Rprog adalah resistor SMD kecil di modul, jadi menggantinya butuh solder ujung kecil. Alternatif paling aman: beli modul yang arus casnya memang sudah kecil.', 'Datasheet beberapa sel 500 mAh membatasi pengisian 250 mA (0,5C). Baca punyamu sebelum mengecas.', 'Mengecas sambil dipakai membuat TP4056 sulit mengenali kapan baterai penuh. Matikan tongkat saat mengecas.', 'Jangan mengecas LiPo tanpa ditunggu, jangan dipakai bila menggembung, dan lindungi selnya dari benturan di dalam mainan.', 'Colok USB-C ke TP4056 untuk mengecas. USB-C di SuperMini tidak mengisi baterai.'] },
 
+{ id:'ninja1', otak:'c3', grup:NINJA, layar:true, j:'Tilt Ninja 1: paket data', s:'Papan saja, arah masih palsu', d:'Tilt Ninja dimainkan dengan mengarahkan tongkat ke layar. Tongkat hanya mengirim arahnya sekitar 30 kali per detik, dan game yang menggambar. Mulai dari yang paling kecil: papan tanpa sensor yang mengirim paket palsu.',
+  langkah:[
+    { t:'Pasang SuperMini di breadboard.', pasang:[c('esp', 'c3')], cek:S => S.otak === 'c3' },
+    { t:'Jalankan. Paket mulai mengalir di Serial Monitor, dan LED biru berkedip tiap detik.', cek:(S, s) => s.paket >= 45 && s.biru >= 2 },
+    { t:'Lihat Layar uji. Titiknya diam karena q selalu [1,0,0,0]. Seret di layar itu, dan pastikan titiknya memang tidak ikut.', cek:(S, s) => s.paket >= 45 && !!s.layar && (s.layar.seret || 0) >= 1 }],
+  kode:`const int LED = 8;            // LED biru di papan, menyala saat LOW
+const int KIRIM_TIAP = 33;    // milidetik, sekitar 30 paket per detik
+
+unsigned long tKirim = 0;
+long nomor = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED, OUTPUT);
+}
+
+void loop() {
+  unsigned long kini = millis();
+  if (kini - tKirim >= KIRIM_TIAP) {
+    tKirim = kini;
+    // t = nomor paket, q = arah [w,x,y,z], ts = waktu
+    Serial.printf("{\\"t\\":%ld,\\"q\\":[1,0,0,0],\\"ts\\":%lu}\\n", ++nomor, kini);
+  }
+  digitalWrite(LED, (kini / 500) % 2 ? HIGH : LOW);
+}
+`, nyata:['Di barang asli bagian ini memakai firmware/wand/wand_step1 dari repo tilt-ninja. Isi paketnya sama, tetapi dikirim lewat WiFi ke relay, bukan dicetak ke Serial.', 'Coba dulu wifi_check. ESP32-C3 hanya mengenal WiFi 2,4 GHz, jadi jaringan 5 GHz tidak akan muncul.', 'Nama dan password WiFi ditaruh di secrets.h, dan file itu jangan pernah ikut di-commit karena reponya public.', 'Di Arduino IDE pilih ESP32C3 Dev Module dan nyalakan USB CDC On Boot.', 'Tiga puluh paket per detik itu disengaja. Saat dicoba 60, HP tidak sanggup mengirimnya.'] },
+
+{ id:'ninja2', otak:'c3', grup:NINJA, layar:true, j:'Tilt Ninja 2: arah tongkat', s:'MPU6050 menggerakkan titik', d:'Sekarang arahnya sungguhan. Anggap sisi kanan breadboard sebagai ujung tongkat. Layar uji menghitung titik dengan cara yang sama seperti mode relative di game.',
+  langkah:[
+    { t:'Pasang SuperMini dan GY-521, lalu sambungkan lima kabel: VCC ke 3.3, GND ke G, SDA ke GPIO6, SCL ke GPIO7, INT ke GPIO5.', pasang:pasangImu(), cek:S => imuNinja(S) && kaki(S, 'mpu', 7, 'D5') },
+    { t:'Jalankan dan jangan sentuh apa pun selama LED biru menyala. Itu waktu kalibrasi.', cek:(S, s) => s.paket >= 20 && s.arahPaket !== undefined },
+    { t:'Angkat ujung tongkat lebih dari 15 derajat: seret ke atas di Layar uji, atau geser Guling ke kiri. Titik harus naik.', cek:(S, s) => !!s.ujungNaik },
+    { t:'Putar ke kanan lebih dari 15 derajat. Titik harus ikut ke kanan.', cek:(S, s) => !!s.putarKanan },
+    { t:'Belah tiga batu dengan menyapukan titik melewatinya.', cek:(S, s) => !!s.layar && s.layar.kena >= 3 }],
+  kode:kodeTongkat(false), nyata:['Di proyek asli quaternion diambil dari DMP di dalam MPU6050. Di sini ESP32 yang menghitungnya karena DMP tidak disimulasikan. Bentuk paketnya sama.', 'Kabel INT belum dipakai oleh program ini. Kaki itu dibutuhkan saat memakai DMP.', 'Arah pasang modul di dalam tongkat menentukan pembalikan sumbu. Kalau titik bergerak terbalik, betulkan di bacaSensor(), jangan di game.', 'Arah kiri-kanan tidak punya acuan, jadi lama-lama hanyut. Mode relative di game memaafkan itu.', 'Pin mengikuti ASSEMBLY.md yang masih tentatif. Cocokkan dengan tulisan di papanmu.', 'Ayunan keras bisa mencabut jumper. Untuk main sungguhan, solder dulu.'] },
+
+{ id:'tongkat', otak:'c3', grup:NINJA, layar:true, j:'Tilt Ninja 3: dua tombol', s:'CAPTURE dan MODE', d:'CAPTURE menandai pojok layar saat kalibrasi, dan MODE mengganti cara membidik. Paket capture membawa rata-rata arah sesaat sebelum tombol ditekan, supaya goyangan jari tidak ikut.',
+  langkah:[
+    { t:'Pasang SuperMini dan GY-521 dengan lima kabelnya, sama seperti bagian 2.', pasang:pasangImu(), cek:S => imuNinja(S) && kaki(S, 'mpu', 7, 'D5') },
+    { t:'Pasang dua tombol ke GND: CAPTURE di GPIO3 dan MODE di GPIO4.', pasang:pasangTombol(), cek:tombolNinja },
+    { t:'Jalankan dan tunggu kalibrasi selesai.', cek:(S, s) => s.paket >= 30 },
+    { t:'Tahan tombol 1 (CAPTURE) sebentar. Paketnya harus membawa id dan q.', cek:(S, s) => !!s.paketCapture },
+    { t:'Tahan tombol 2 (MODE) sebentar. Paketnya hanya membawa id.', cek:(S, s) => !!s.paketMode }],
+  kode:kodeTongkat(true), nyata:['Tombol 6×6 mm punya dua pasang kaki yang sudah tersambung di dalam. Kalau tombol terbaca tertekan terus, putar 90 derajat.', 'id harus acak. Kalau memakai nomor urut, nomornya mulai lagi dari 1 setelah tongkat di-reset, dan game mengabaikannya karena mengira paket lama.', 'Game hanya menerima capture saat mode kalibrasi, jadi di luar itu tombolnya memang tidak berefek.', 'INPUT_PULLUP sudah cukup, jadi tidak perlu resistor tambahan.', 'Beli satu atau dua tombol cadangan. Kakinya mudah rusak saat belajar solder.'] },
+
+{ id:'ninja4', otak:'c3', grup:NINJA, layar:true, j:'Tilt Ninja 4: lepas dari kabel', s:'LiPo, TP4056, saklar, siap main', d:'Rakitan lengkap tongkat. Daya mengalir dari LiPo ke TP4056, lewat saklar, lalu ke pin 5V. Saklarnya wajib: tanpa itu, mencolok USB ke SuperMini mendorong 5 V langsung ke LiPo.',
+  langkah:[
+    { t:'Pasang papan, sensor, dan dua tombol seperti bagian 2 dan 3.', pasang:[...pasangImu(), ...pasangTombol()], cek:S => imuNinja(S) && tombolNinja(S) },
+    { t:'Letakkan LiPo dan TP4056 di meja. Merah ke B+, hitam ke B−, dan OUT− ke G.', pasang:[c('lip'), c('tpc'), k('@lip.P', '@tpc.BP', M), k('@lip.N', '@tpc.BN', H), k('@tpc.ON', 'j4', H)], cek:S => S.otak === 'c3' && kaki(S, 'tpc', 3, 'GND1') && S.parts.some(t => t.t === 'tpc' && S.parts.some(b => b.t === 'lip' && S.sama(b.h[0], t.h[1]) && S.sama(b.h[1], t.h[2]))) },
+    { t:'Pasang saklar di antara OUT+ dan pin 5V. OUT+ masuk ke kaki tengah. Biarkan saklarnya mati dulu.', pasang:[c('skl', 'c16'), k('@tpc.OP', 'a17', M), k('a18', 'j3', M)], cek:S => S.otak === 'c3' && S.parts.some(q => q.t === 'skl' && kaki(S, 'tpc', 0, q.h[1]) && (S.sama(q.h[0], '5V') !== S.sama(q.h[2], '5V'))) },
+    { t:'Klik TP4056 dan ganti Rprog sampai arus casnya paling tinggi setengah kapasitas sel (0,5C).', cek:S => S.parts.some(t => t.t === 'tpc' && S.parts.some(b => b.t === 'lip' && S.sama(b.h[0], t.h[1]) && root.Rkt.arusCas(t.v.rprog) <= +b.v.mah * 0.525)) },
+    { t:'Cabut USB SuperMini, geser saklar ke posisi nyala, lalu jalankan. Paket harus mengalir dari baterai.', cek:(S, s) => s.paketBaterai >= 30 },
+    { t:'Nyalakan Beban WiFi. Jalur 3,3 V harus tetap di atas 3,0 V. Kalau tongkatnya mati, isi LiPo.', cek:(S, s) => !!s.wifiKuat },
+    { t:'Belah lima batu dengan tongkat bertenaga baterai.', cek:(S, s) => (s.kenaBaterai || 0) >= 5 }],
+  kode:kodeTongkat(true), nyata:['Urutan aman: saklar mati, baru colok USB ke SuperMini untuk mengunggah. Cabut USB, baru saklar dinyalakan.', 'Mengecas lewat USB-C di TP4056, dengan saklar mati. USB-C di SuperMini tidak mengisi baterai.', 'Saat memakai baterai tidak ada Serial Monitor. Di sini paket tetap terlihat sebagai pengganti WiFi.', 'Pindah dari breadboard ke solder: panjang tongkat menambah tenaga saat terbentur, jadi ikat baterai dan lapisi supaya tidak tertusuk kaki solder.', 'Sisakan lubang di badan tongkat untuk USB-C TP4056 dan saklar.', 'Rprog adalah resistor SMD kecil. Ukur dengan multimeter tanpa daya sebelum mengecas pertama kali.', 'Jangan mengecas LiPo tanpa ditunggu, dan jangan dipakai bila menggembung.', 'ASSEMBLY.md menyarankan breadboard 830. Meja ini memakai 400 karena rangkaiannya masih muat.'] },
+
 { id:'bebas', j:'Meja bebas', s:'Semua komponen, tanpa panduan', d:'Rangkai apa saja. Pemeriksa rangkaian tetap menghitung arus dan memberi tahu bila ada yang berbahaya.', langkah:[],
   kode:`void setup() {
   Serial.begin(9600);
@@ -787,7 +888,7 @@ void loop() {
 }
 `, nyata:['Selalu cabut USB sebelum mengubah kabel.', 'Pemeriksa di sini hanya mengenal komponen yang tersedia. Komponen lain harus dicek dengan datasheet-nya.'] }];
 
-const statBaru = () => ({ lihat:new Set(), biru:0, biruBaterai:0, paket:0, L:0, Lcepat:0, Lawal:0, Lnyala:false, kedip:{}, nyala:{}, maks:{}, min:{}, nada:new Set(), jarakCocok:new Set(), sudutMin:999, sudutMaks:-999, rpm:{}, belok:false, lcd:new Set(), seri:'' });
+const statBaru = () => ({ lihat:new Set(), biru:0, biruBaterai:0, paket:0, paketBaterai:0, L:0, Lcepat:0, Lawal:0, Lnyala:false, kedip:{}, nyala:{}, maks:{}, min:{}, nada:new Set(), jarakCocok:new Set(), sudutMin:999, sudutMaks:-999, rpm:{}, belok:false, lcd:new Set(), seri:'' });
 // dipanggil setiap bingkai saat program berjalan
 function catat(S, st, us) {
   const h = S.hasil(), L13 = !S.esp && S.pin[13].mode === 1 && (S.pin[13].v === 1 || S.pin[13].duty > 0.05);
@@ -805,6 +906,7 @@ function catat(S, st, us) {
     if (p.t === 'us') { lama('jauhAman', p.v.cm > 50 && on('hijau') && !on('merah')); if (p.v.cm < 20 && on('merah') && !on('hijau') && S.bunyi()) st.dekatBahaya = true; }
   }
   const f = S.bunyi(); if (f) st.nada.add(f);
+  if (S.esp) lama('wifiKuat', S.esp.v.wifi && !S.esp.v.usb && h.V('3V3') >= 3.0);
   for (const id in S.rpm) { const w = S.rpm[id], q = (st.rpm[id] ||= { maks:0, min:0, pelan:false }); q.maks = Math.max(q.maks, w); q.min = Math.min(q.min, w); if (w > 1500 && w < 6500) lama('dinamoPelan', true); }
   const tt = S.parts.filter(p => p.t === 'ttm').map(p => S.rpm[p.id] || 0); if (tt.length > 1) { lama('robotMaju', tt[0] > 40 && tt[1] > 40); lama('robotBelok', Math.sign(tt[0]) !== Math.sign(tt[1]) && Math.abs(tt[0]) > 40 && Math.abs(tt[1]) > 40); }
   for (const p of S.parts) {
@@ -816,12 +918,28 @@ function catat(S, st, us) {
   }
   for (const p of S.parts) if (p.t === 'lcd') { const o = S.layar[p.v.alamat.toUpperCase()]; if (o && o.siap && o.lampu && S.lcdHidup(p)) { const s = o.isi.map(b => b.slice(0, 16).trim()).join('|'); if (s !== '|' && st.lcd.size < 40) st.lcd.add(s); if (S.parts.some(q => q.t === 'pir' && S.pirAktif[q.id]) && s !== st.lcdDiam) st.lcdGerak = true; else if (!S.parts.some(q => q.t === 'pir' && S.pirAktif[q.id])) st.lcdDiam = s; } }
 }
+// Layar uji: mode relative seperti di game. Arah ujung = sumbu +Y tongkat, lebar layar = ayunan 35 derajat
+const LAYAR = { w:320, h:200, ayun:35, r:17, batu:[[250, 60], [70, 70], [160, 160], [285, 140], [40, 150], [160, 40], [230, 120], [95, 115]] };
+function layarUji(S, st, o, imu) {
+  const [w, x, y, z] = o.q, D = 180 / Math.PI, v = [2 * (x * y - w * z), w * w - x * x + y * y - z * z, 2 * (y * z + w * x)], vz = Math.max(-1, Math.min(1, v[2])), naik = Math.asin(vz) * D, tegak = Math.abs(vz) > 0.98, putar = Math.atan2(v[1], v[0]) * D;
+  let a = st.layar; const baru = !a || o.t <= a.t; if (baru) a = st.layar = { x:LAYAR.w / 2, y:LAYAR.h / 2, jejak:[], kena:a ? a.kena : 0, seret:a ? a.seret : 0, pecah:null };
+  const lipat = q => ((q + 540) % 360) - 180, dt = baru ? 0 : (o.ts - a.ts) / 1000, px = a.x, py = a.y;
+  if (dt > 0 && dt <= 0.2) { const dy = tegak || a.tegak ? 0 : lipat(putar - a.putar), dn = naik - a.naik; if (Math.hypot(dy, dn) / dt >= 0.3) { const g = LAYAR.w / LAYAR.ayun; a.x = Math.max(0, Math.min(LAYAR.w, a.x - dy * g)); a.y = Math.max(0, Math.min(LAYAR.h, a.y - dn * g)); } }
+  Object.assign(a, { t:o.t, ts:o.ts, naik, putar, tegak }); a.jejak.push([a.x, a.y]); if (a.jejak.length > 12) a.jejak.shift();
+  const [bx, by] = LAYAR.batu[a.kena % LAYAR.batu.length], ex = a.x - px, ey = a.y - py, l = ex * ex + ey * ey, u = l ? Math.max(0, Math.min(1, ((bx - px) * ex + (by - py) * ey) / l)) : 0;
+  if (l > 1 && Math.hypot(px + u * ex - bx, py + u * ey - by) < LAYAR.r) { a.kena++; a.pecah = { x:bx, y:by, ts:o.ts }; if (S.esp && !S.esp.v.usb) st.kenaBaterai = (st.kenaBaterai || 0) + 1; }
+  if (!imu) return;
+  // bandingkan dengan sikap modul yang sebenarnya; ujung tongkat = kebalikan sumbu Y sensor
+  const q = S.dataImu(imu).s, c = Math.cos, s = Math.sin, asli = -Math.asin(c(q[0] / D) * s(q[1] / D)) * D; if (baru) st.arahNol = lipat(putar - q[2]); st.arahPaket = lipat(putar - st.arahNol);
+  if (asli > 15 && Math.abs(naik - asli) < 5) st.ujungNaik = true;
+  if (st.putarAwal === undefined || baru) st.putarAwal = q[2]; const belok = lipat(q[2] - st.putarAwal); if (belok < -15 && Math.abs(lipat(st.arahPaket - q[2])) < 8) st.putarKanan = true;
+}
 function catatSeri(S, st, s) {
   st.seri += s; let i;
   while ((i = st.seri.indexOf('\n')) >= 0) {
     const b = st.seri.slice(0, i); st.seri = st.seri.slice(i + 1);
     const imu = S.parts.find(p => p.t === 'mpu');
-    if (b[0] === '{') { try { const o = JSON.parse(b); if (Array.isArray(o.q) && o.q.length === 4 && Math.abs(Math.hypot(...o.q) - 1) < 0.01) { st.paket++; const [w, x, y, z] = o.q, yw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * 180 / Math.PI; if (imu && Math.abs(imu.v.arah) >= 40 && Math.abs(yw - imu.v.arah) < 12) st.putarCocok = true; } if (o.btn === 'capture') st.paketCapture = true; if (o.btn === 'mode') st.paketMode = true; } catch (e) { /* bukan paket utuh */ } continue; }
+    if (b[0] === '{') { try { const o = JSON.parse(b); if (Array.isArray(o.q) && o.q.length === 4 && Math.abs(Math.hypot(...o.q) - 1) < 0.01) { st.paket++; if (S.esp && !S.esp.v.usb) st.paketBaterai++; layarUji(S, st, o, imu); } if (o.btn === 'capture' && typeof o.id === 'string' && Array.isArray(o.q) && Math.abs(Math.hypot(...o.q) - 1) < 0.01) st.paketCapture = true; if (o.btn === 'mode' && typeof o.id === 'string') st.paketMode = true; } catch (e) { /* bukan paket utuh */ } continue; }
     const m = /-?\d+(\.\d+)?/.exec(b); if (!m) continue; const v = +m[0]; if (imu) { const d = imu.v.dongak; if (Math.abs(v - d) <= 4) { if (Math.abs(d) >= 20) st.dongakCocok = true; else if (Math.abs(d) < 5) st.datarCocok = true; } }
     for (const p of S.parts) { if (p.t === 'tmp' && Math.abs(v - p.v.suhu) <= 2) st.suhuCocok = true; if (p.t === 'us' && Math.abs(v - p.v.cm) <= Math.max(1.5, p.v.cm * 0.03)) st.jarakCocok.add(Math.round(p.v.cm / 10)); }
   }
@@ -837,5 +955,5 @@ function pasang(S, daftar) {
   }
   return err;
 }
-root.Materi = { L, statBaru, catat, catatSeri, pasang, WARNA:{ M, H, K, B, J, O, U, P } };
+root.Materi = { L, LAYAR, statBaru, catat, catatSeri, pasang, WARNA:{ M, H, K, B, J, O, U, P } };
 })(typeof window !== 'undefined' ? window : globalThis);
