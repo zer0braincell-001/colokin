@@ -213,7 +213,7 @@ function buatModul(p, g, h) {
   }
 }
 function gambarLcd(l, o, hidup, lampu = hidup && o && o.lampu, kon = 1) { const x = l.c.getContext('2d'); x.fillStyle = lampu ? '#2457d6' : hidup ? '#22356b' : '#1b2238'; x.fillRect(0, 0, 1040, 260); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 92px "JetBrains Mono", monospace'; for (let r = 0; r < 2; r++) for (let k = 0; k < 16; k++) { const a = 24 + k * 62, b = 14 + r * 118; x.fillStyle = lampu ? '#1f4dc2' : '#1a2138'; x.fillRect(a, b, 56, 110); const h = o && o.siap && hidup ? o.isi[r][k] : ' '; if (h && h !== ' ' && kon > .02) { x.globalAlpha = kon; x.fillStyle = lampu ? '#fff' : '#6b7cb8'; x.fillText(h, a + 28, b + 58); x.globalAlpha = 1; } } l.t.needsUpdate = true; }
-let unoG = null, meja = null, dalamKini = 12, papanG = null, papanK = '', ukMat = null; // ukMat: [lebar, panjang] dalam cm, atau null untuk otomatis
+let rakit3 = null, kotakP = null, unoG = null, meja = null, dalamKini = 12, papanG = null, papanK = '', ukMat = null; // ukMat: [lebar, panjang] dalam cm, atau null untuk otomatis
 function ukur() { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return; W.setSize(r.width, r.height, false); kam.aspect = r.width / r.height; kam.updateProjectionMatrix(); minta = true; }
 function kameraKe() { const c = Math.cos(cam.ph), s = Math.sin(cam.ph); kam.position.set(cam.t.x + cam.d * s * Math.sin(cam.th), cam.t.y + cam.d * c, cam.t.z + cam.d * s * Math.cos(cam.th)); kam.up.set(0, 1, 0); kam.lookAt(cam.t); minta = true; }
 function pas(ph, th) {
@@ -227,7 +227,7 @@ function mulai(kv, warna) {
   matTepi = new THREE.MeshBasicMaterial({ color:TINTA, side:THREE.BackSide }); cahaya = kanvas(128, 128, x => { const g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
   dunia = new THREE.Scene(); kam = new THREE.PerspectiveCamera(26, 1, 5, 900); cam.t = V3(2, 2, 0);
   const am = new THREE.AmbientLight('#ffffff', .44), mt = new THREE.DirectionalLight('#ffffff', .56); mt.position.set(-30, 70, 34); mt.castShadow = true; mt.shadow.mapSize.set(2048, 2048); Object.assign(mt.shadow.camera, { left:-60, right:60, top:60, bottom:-70, near:5, far:240 }); mt.shadow.bias = -.002; dunia.add(am, mt); tema.am = am; tema.mt = mt;
-  lantai = new THREE.Group(); dunia.add(lantai); grup = new THREE.Group(); kabelG = new THREE.Group(); titikG = new THREE.Group(); papanG = buatBB(); papanK = BB.jenis + BB.putus; unoG = buatUno(); dunia.add(unoG, papanG, grup, kabelG, titikG);
+  lantai = new THREE.Group(); dunia.add(lantai); grup = new THREE.Group(); kabelG = new THREE.Group(); titikG = new THREE.Group(); papanG = buatBB(); papanK = BB.jenis + BB.putus; unoG = buatUno(); rakit3 = new THREE.Group(); kotakP = new THREE.Group(); rakit3.add(unoG, papanG, grup, kabelG, titikG); dunia.add(rakit3, kotakP);
   setTema(warna); new ResizeObserver(() => { ukur(); if (!disentuh) pas(.72, .4); }).observe(kv.parentElement); ukur(); pas(.72, .4); kendali(); (function putar() { requestAnimationFrame(putar); if (minta) { minta = false; W.render(dunia, kam); } })();
 }
 function setTema(w) {
@@ -243,7 +243,7 @@ function setTema(w) {
 }
 function gambar(s) {
   S = s; const ada = new Set(), dl = s.parts.some(p => p.o) ? s.dalam : 12;
-  const pk = BB.jenis + BB.putus; if (pk !== papanK) { papanK = pk; dunia.remove(papanG); papanG = buatBB(); dunia.add(papanG); if (meja) setTema(meja); if (!disentuh) pas(cam.ph, cam.th); }
+  const pk = BB.jenis + BB.putus; if (pk !== papanK) { papanK = pk; rakit3.remove(papanG); papanG = buatBB(); rakit3.add(papanG); if (meja) setTema(meja); if (!disentuh) pas(cam.ph, cam.th); }
   if (unoG && unoG.visible === !!s.esp) { unoG.visible = !s.esp; if (!disentuh) pas(cam.ph, cam.th); }
   if (dl !== dalamKini) { dalamKini = dl; if (meja) setTema(meja); if (!disentuh) pas(cam.ph, cam.th); }
   const tt = t => t.includes('.') ? [T.get(t)?.x, T.get(t)?.z] : 0;
@@ -261,28 +261,36 @@ function segar(s, H, jalan) {
     if (u.putar) u.putar.rotation.z = -(s.putaran[p.id] || 0); if (u.putarX) u.putarX.rotation.x = s.putaran[p.id] || 0; if (u.geser) u.geser.position.x = p.v.kanan ? .8 : -.8;
     if (u.lampu) u.lampu.material.color.set(H && H.tarik[p.id] ? '#ff3b30' : '#f3efe2'); if (u.kubah) u.kubah.material.color.set(H && s.pirAktif[p.id] ? '#ffb3a8' : '#fdfcf8'); if (u.kertas) u.kertas.material.color.set('#fbf8f0').lerp(new THREE.Color('#17121f'), p.v.gelap); if (u.tuas) u.tuas.rotation.set((p.v.y - .5) * -.8, 0, (p.v.x - .5) * -.8);
     if (u.biruC3) { const b = !!H && s.biru(H), on = H ? H.V('3V3') > 2.5 : p.v.usb; u.biruC3.material.color.set(b ? '#3a7bff' : '#f3efe2'); u.pijarC3.material.opacity = b ? .8 : 0; u.dayaC3.material.color.set(on ? '#ff3b30' : '#f3efe2'); u.kabelUsb.visible = !!p.v.usb; }
-    if (u.imu) { const q = s.imu[p.id]?.s || [p.v.dongak, p.v.guling, p.v.arah], D = Math.PI / 180; u.imu.rotation.set(q[0] * D, q[2] * D, -q[1] * D, 'YXZ'); u.imu.position.y = Math.min(4, (Math.abs(q[0]) + Math.abs(q[1]) + Math.abs(q[2])) * .1); u.dayaMpu.material.color.set(H && H.daya[p.id] > 2.9 ? '#2fd05a' : '#f3efe2'); }
+    if (u.imu) { u.dayaMpu.material.color.set(H && H.daya[p.id] > 2.9 ? '#2fd05a' : '#f3efe2'); }
     if (u.kabelCas) { u.kabelCas.visible = !!p.v.usb; const c = H ? H.tp[p.id] : null, ber = !!c && p.v.usb && c.cas > 60; u.casMerah.material.color.set(ber ? '#ff3b30' : '#f3efe2'); u.casBiru.material.color.set(c && p.v.usb && !ber ? '#3a7bff' : '#f3efe2'); }
     if (u.miring) u.miring.rotation.z = p.v.miring ? -1 : 0;
     if (u.lcp) { const hd = !!H && H.daya[p.id] > 4.3, o = hd && s.lcpCocok(p, s.layarP) ? s.layarP : null, la = !!H && H.lampu[p.id] > 1, kon = hd ? Math.round(s.kontras(p) * 20) / 20 : 0, kk = [hd, la, kon, o && o.siap + o.isi.join()].join('|'); if (kk !== u.lcpK) { u.lcpK = kk; gambarLcd(u.lcp, o, hd, la, kon); } }
     if (u.lcd) { const o = s.layar[p.v.alamat.toUpperCase()], hd = !!H && H.daya[p.id] > 4.3, ok = hd && s.lcdHidup(p) ? o : null, kk = hd + (ok ? ok.lampu + '|' + ok.siap + ok.isi.join() : ''); if (kk !== u.lcdK) { u.lcdK = kk; gambarLcd(u.lcd, ok, hd); } }
     if (u.objek) u.objek.position.z = u.objek.userData.z0 + u.objek.userData.s * (1 + Math.min(100, p.v.cm) * .22); }
-  minta = true;
+  miringkan(s); minta = true;
+}
+// Kaki sensor menancap di breadboard, jadi yang miring adalah seluruh rakitan, bukan modulnya saja
+function miringkan(s) {
+  const p = s.parts.find(o => o.t === 'mpu'), D = Math.PI / 180, q = p ? s.imu[p.id]?.s || [p.v.dongak, p.v.guling, p.v.arah] : [0, 0, 0], isi = p && peta.get(p.id)?.userData.imu?.parent;
+  const m = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), isi ? isi.rotation.y : 0), e = new THREE.Quaternion().setFromEuler(new THREE.Euler(q[0] * D, q[2] * D, -q[1] * D, 'YXZ')); rakit3.quaternion.copy(m).multiply(e).multiply(m.clone().invert());
+  // diputar di tengah breadboard dan diangkat secukupnya supaya sudutnya tidak menembus meja
+  const c = V3(BB.x, 0, 0), n = V3(0, 1, 0).applyQuaternion(rakit3.quaternion.clone().invert()), naik = Math.abs(n.x) * (s.esp ? BB.w / 2 + 2 : Math.max(BB.w / 2 + 2, BB.x + 31)) + Math.abs(n.z) * (s.dalam > 12 ? s.dalam + 4 : 12); rakit3.position.copy(c).sub(c.clone().applyQuaternion(rakit3.quaternion)); rakit3.position.y += naik; rakit3.updateMatrixWorld(true);
 }
 function tandai(list, pilih) {
+  while (kotakP.children.length) kotakP.remove(kotakP.children[0]);
   while (titikG.children.length) titikG.remove(titikG.children[0]);
   const buat = (t, c, r) => { const m = new THREE.Mesh(new THREE.RingGeometry(r, r + .2, 20), new THREE.MeshBasicMaterial({ color:c, depthTest:false, transparent:true })); m.rotation.x = -Math.PI / 2; m.position.copy(pos(t)); m.position.y += .15; m.renderOrder = 5; titikG.add(m); };
   for (const t of list.jalur || []) buat(t, '#ff5a4e', .33); if (list.awal) buat(list.awal, '#6d3be0', .62); if (list.kini) buat(list.kini, '#ff5a4e', .55); for (const t of list.calon || []) buat(t, '#6d3be0', .45);
   for (const g of peta.values()) g.scale.set(1, 1, 1);
-  const p = pilih && peta.get(pilih); if (p) { const b = new THREE.Box3().setFromObject(p), h = new THREE.Box3Helper(b, new THREE.Color('#ff5a4e')); titikG.add(h); }
+  const p = pilih && peta.get(pilih); if (p) { const b = new THREE.Box3().setFromObject(p), h = new THREE.Box3Helper(b, new THREE.Color('#ff5a4e')); kotakP.add(h); }
   minta = true;
 }
 const ray = () => { const r = new THREE.Raycaster(); r.far = 2000; return r; };
 let disentuh = false, infoMat = [0, 0];
 const cb = {};
-function titikDi(x, y, jari) { const r = el.getBoundingClientRect(); let best = null, bd = jari; const v = V3(); for (const [t, q] of T) { if (q.j === 'uno' && S.esp) continue; if (q.j === 'lepas' && !S.parts.some(p => p.h.includes(t))) continue; v.copy(pos(t)).project(kam); const d = Math.hypot((v.x + 1) / 2 * r.width - x, (1 - v.y) / 2 * r.height - y); if (d < bd) { bd = d; best = t; } } return best; }
+function titikDi(x, y, jari) { const r = el.getBoundingClientRect(); let best = null, bd = jari; const v = V3(); for (const [t, q] of T) { if (q.j === 'uno' && S.esp) continue; if (q.j === 'lepas' && !S.parts.some(p => p.h.includes(t))) continue; v.copy(pos(t)).applyMatrix4(rakit3.matrixWorld).project(kam); const d = Math.hypot((v.x + 1) / 2 * r.width - x, (1 - v.y) / 2 * r.height - y); if (d < bd) { bd = d; best = t; } } return best; }
 function bendaDi(x, y) { const r = el.getBoundingClientRect(), q = ray(); q.setFromCamera({ x:x / r.width * 2 - 1, y:1 - y / r.height * 2 }, kam); const k = q.intersectObjects([grup, kabelG], true)[0]; if (!k) return null; let o = k.object; while (o && !o.userData.id) o = o.parent; return o && o.userData.id; }
-const layar = t => { const r = el.getBoundingClientRect(), v = pos(t).project(kam); return [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height]; };
+const layar = t => { const r = el.getBoundingClientRect(), v = pos(t).applyMatrix4(rakit3.matrixWorld).project(kam); return [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height]; };
 function kendali() {
   const jari = new Map(); let geser = 0, d0 = 0, m0 = null; const xy = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const pan = (dx, dy) => { const k = cam.d * Math.tan(13 * Math.PI / 180) * 2 / el.clientHeight; cam.t.x -= (dx * Math.cos(cam.th) + dy * Math.sin(cam.th)) * k; cam.t.z -= (dy * Math.cos(cam.th) - dx * Math.sin(cam.th)) * k; cam.t.x = Math.max(-45, Math.min(BB.x + BB.w / 2 + 10, cam.t.x)); cam.t.z = Math.max(-30, Math.min(dalamKini + 30, cam.t.z)); };

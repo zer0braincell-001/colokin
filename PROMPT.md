@@ -42,7 +42,7 @@ Yang disederhanakan:
 - Sketch diterjemahkan di browser, bukan dikompilasi oleh avr-gcc atau toolchain ESP32. Pointer, struct, class, dan library selain Servo, Wire, LiquidCrystal, dan LiquidCrystal_I2C belum didukung.
 - WiFi, Bluetooth, DMP di MPU6050, sinyal INT, dan attachInterrupt tidak disimulasikan. Kecepatan program ESP32-C3 disamakan dengan Uno, padahal aslinya jauh lebih cepat.
 - Layar uji meniru mode relative Tilt Ninja dengan ayunan 35 derajat. Mode lain, kalibrasi pojok, dan jeda jaringan tidak ditiru.
-- Saat sensor dimiringkan, hanya modulnya yang bergerak di gambar. Di meja asli kamu memiringkan seluruh breadboard.
+- Penggeser sensor gerak memiringkan seluruh rakitan di gambar, seperti kamu mengangkat breadboardnya. Kabel yang tertarik atau lepas karena gerakan tidak dimodelkan.
 - Rangkaian dihitung sebagai arus searah. Kapasitor dihitung per bingkai (sekitar 17 ms), jadi derau dan perubahan sangat cepat tidak terlihat.
 - Resistansi keluaran pin dihitung 25 Ω dan kurva LED disederhanakan, jadi arus nyata bisa berbeda beberapa mA.
 - Gerak motor dimodelkan dari angka tanpa beban dan macet. Berat robot, selip roda, dan reset Uno karena tegangan turun tidak dimodelkan.

@@ -31,6 +31,9 @@ with sync_playwright() as p:
     g.click('.tab[data-t=langkah]'); g.click('#bukaDaftar'); g.screenshot(path=str(KE / '_daftar.png')); g.click('#daftar [data-id=ninja2]'); g.wait_for_timeout(300)
     g.click('#jalan'); g.wait_for_function('__uji.st.paket > 5', timeout=60000); g.locator('#layarUji').scroll_into_view_if_needed(); k = g.locator('#layarUji').bounding_box(); cx, cy = k['x'] + k['width'] / 2, k['y'] + k['height'] / 2
     g.mouse.move(cx, cy); g.mouse.down(); g.mouse.move(cx + 90, cy - 60, steps=12); g.mouse.up(); g.wait_for_timeout(5000); t = g.evaluate('[__uji.st.layar.x, __uji.st.layar.y]'); print('titik setelah seret kanan-atas:', t); g.screenshot(path=str(KE / '_layar.png'))
+    # rakitan miring utuh: jarak kaki sensor ke lubangnya tidak boleh berubah, dan lubang tetap bisa ditunjuk
+    q = g.evaluate("(() => { const h = __uji.S.parts.find(p => p.t === 'mpu').h; return h.map(t => { const [x, y] = Panggung.layar(t); return Panggung.titikDi(x, y, 6) === t; }); })()"); print('lubang tetap cocok saat miring:', all(q))
+    if not all(q): galat.append('titik meleset saat rakitan miring')
     if not (t[0] > 190 and t[1] < 85): galat.append(f'layar uji tidak mengikuti seretan {t}')
     for nama, w, h, gelap in [('gelap', 1440, 900, True), ('hp', 390, 800, False)]:
         q = buka(w, h, gelap); lebar = q.evaluate('document.documentElement.scrollWidth'); q.screenshot(path=str(KE / f'_{nama}.png'))

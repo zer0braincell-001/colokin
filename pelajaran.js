@@ -849,7 +849,7 @@ void loop() {
 }
 `, nyata:['Di barang asli bagian ini memakai firmware/wand/wand_step1 dari repo tilt-ninja. Isi paketnya sama, tetapi dikirim lewat WiFi ke relay, bukan dicetak ke Serial.', 'Coba dulu wifi_check. ESP32-C3 hanya mengenal WiFi 2,4 GHz, jadi jaringan 5 GHz tidak akan muncul.', 'Nama dan password WiFi ditaruh di secrets.h, dan file itu jangan pernah ikut di-commit karena reponya public.', 'Di Arduino IDE pilih ESP32C3 Dev Module dan nyalakan USB CDC On Boot.', 'Tiga puluh paket per detik itu disengaja. Saat dicoba 60, HP tidak sanggup mengirimnya.'] },
 
-{ id:'ninja2', otak:'c3', grup:NINJA, layar:true, j:'Tilt Ninja 2: arah tongkat', s:'MPU6050 menggerakkan titik', d:'Sekarang arahnya sungguhan. Anggap sisi kanan breadboard sebagai ujung tongkat. Layar uji menghitung titik dengan cara yang sama seperti mode relative di game.',
+{ id:'ninja2', otak:'c3', grup:NINJA, layar:true, j:'Tilt Ninja 2: arah tongkat', s:'MPU6050 menggerakkan titik', d:'Papan biru GY-521 adalah modul sensor yang dibeli terpisah. Kakinya menancap di breadboard, dan setiap kabel di kolom yang sama otomatis tersambung ke kaki itu. Sekarang arahnya sungguhan. Anggap sisi kanan breadboard sebagai ujung tongkat. Layar uji menghitung titik dengan cara yang sama seperti mode relative di game.',
   langkah:[
     { t:'Pasang SuperMini dan GY-521, lalu sambungkan lima kabel: VCC ke 3.3, GND ke G, SDA ke GPIO6, SCL ke GPIO7, INT ke GPIO5.', pasang:pasangImu(), cek:S => imuNinja(S) && kaki(S, 'mpu', 7, 'D5') },
     { t:'Jalankan dan jangan sentuh apa pun selama LED biru menyala. Itu waktu kalibrasi.', cek:(S, s) => s.paket >= 20 && s.arahPaket !== undefined },
